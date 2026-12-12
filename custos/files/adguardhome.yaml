@@ -17,12 +17,14 @@ dns:
     - https://dns.quad9.net/dns-query
     - https://dns.mullvad.net/dns-query
     - '[/lan/]127.0.0.1:54'
+  # DoH by IP address: no plain DNS or DoT leaves the router (the ISP router
+  # may block ports 53 and 853). Kept in sync by apply (lib.uc BOOTSTRAP).
   bootstrap_dns:
-    - 9.9.9.9
-    - 149.112.112.112
-    - 194.242.2.2
+    - https://9.9.9.9/dns-query
+    - https://149.112.112.112/dns-query
   fallback_dns:
-    - 9.9.9.9
+    - https://9.9.9.9/dns-query
+    - https://149.112.112.112/dns-query
   upstream_mode: load_balance
   ratelimit: 0
   refuse_any: true

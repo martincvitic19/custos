@@ -31,10 +31,11 @@ return view.extend({
 			dom.content(out, E('div', { 'class': 'cu-result ' + (blocked ? 'cu-bad' : (r.safesearch ? 'cu-warn' : 'cu-ok')) }, [
 				E('strong', {}, cu.esc(r.domain)), ': ',
 				blocked ? (r.locked ? _('adult content, always blocked') : _('blocked')) : (r.safesearch ? _('SafeSearch address') : _('allowed')),
+				r.unnamed_curfew ? E('div', { 'class': 'cu-small cu-warn' }, _('A curfew for unnamed devices is active now: devices not named under Devices get no answer at all. Shown above: what the block lists say.')) : '',
 				r.list ? E('div', { 'class': 'cu-small' }, _('List: %s').format(cu.esc(r.list))) : '',
 				r.rule ? E('div', { 'class': 'cu-small' }, _('Rule: %s').format(cu.esc(r.rule))) : '',
 				r.service ? E('div', { 'class': 'cu-small' }, _('Service: %s').format(cu.esc(r.service))) : '',
-				E('div', { 'style': 'margin-top:6px' }, cu.ruleButton(r.domain, blocked, () => this.handleCheck(), r.locked))
+				E('div', { 'style': 'margin-top:6px' }, cu.ruleButton(r.domain, blocked, () => this.handleCheck(), r.locked, r.curfew))
 			]));
 		});
 	},
@@ -45,7 +46,7 @@ return view.extend({
 			E('td', {}, cu.esc(e.client_name || e.client)),
 			E('td', {}, [ cu.esc(e.domain), ' ', E('span', { 'class': 'cu-small' }, cu.esc(e.type)) ]),
 			E('td', {}, cu.verdict(e)),
-			E('td', { 'style': 'text-align:right' }, e.safesearch ? '' : cu.ruleButton(e.domain, e.blocked, () => this.refresh(), e.locked))
+			E('td', { 'style': 'text-align:right' }, e.safesearch ? '' : cu.ruleButton(e.domain, e.blocked, () => this.refresh(), e.locked, e.curfew))
 		]));
 		return rows.length ? E('table', { 'class': 'cu-tbl' }, rows) : E('p', { 'class': 'cu-small' }, _('No queries found.'));
 	},

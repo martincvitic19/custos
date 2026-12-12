@@ -16,6 +16,22 @@ reload_service() {
 	start
 }
 
+# procd has no instance to report (apply runs detached and exits), so
+# 'status' shows the result of the last apply instead.
+status_service() {
+	local f=/var/run/custos/apply.json state
+
+	/etc/init.d/adguardhome running && echo "adguardhome: running" || echo "adguardhome: NOT running"
+	if [ ! -s "$f" ]; then
+		echo "apply: not run yet"
+		return 3
+	fi
+	state="$(jsonfilter -i "$f" -e '@.state')"
+	echo "apply: $state"
+	jsonfilter -i "$f" -e '@.errors[*]' | sed 's/^/  error: /'
+	[ "$state" = ok ]
+}
+
 service_triggers() {
 	procd_add_reload_trigger custos
 }

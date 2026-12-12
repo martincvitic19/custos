@@ -17,16 +17,28 @@
 		"action": { "type": "view", "path": "custos/blocklists" },
 		"depends": { "acl": [ "luci-app-custos" ], "uci": { "custos": true } }
 	},
-	"admin/devices": {
-		"title": "Devices",
+	"admin/curfew": {
+		"title": "Curfew",
 		"order": 4,
-		"action": { "type": "view", "path": "custos/devices" },
+		"action": { "type": "view", "path": "custos/curfew" },
 		"depends": { "acl": [ "luci-app-custos" ], "uci": { "custos": true } }
 	},
-	"admin/system/custos": {
-		"title": "Custos",
+	"admin/custos-vpn": {
+		"title": "VPN",
 		"order": 5,
-		"action": { "type": "view", "path": "custos/settings" },
+		"action": { "type": "view", "path": "custos/vpn" },
+		"depends": { "acl": [ "luci-app-custos" ], "uci": { "custos": true } }
+	},
+	"admin/connection": {
+		"title": "CPE connection",
+		"order": 6,
+		"action": { "type": "view", "path": "custos/connection" },
+		"depends": { "acl": [ "luci-app-custos" ], "uci": { "custos": true } }
+	},
+	"admin/devices": {
+		"title": "Devices",
+		"order": 7,
+		"action": { "type": "view", "path": "custos/devices" },
 		"depends": { "acl": [ "luci-app-custos" ], "uci": { "custos": true } }
 	},
 	"admin/custos": {

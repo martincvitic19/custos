@@ -35,10 +35,29 @@ EOF
 # ISP router as gateway. Written by apply from /etc/config/custos.
 /usr/libexec/custos/apply boot
 
+# --- Tailscale (protection on the go): off until switched on in LuCI ----------
+# The section is missing in configs kept from Custos 1.0.0.
+uci -q get custos.vpn >/dev/null || {
+	uci set custos.vpn=vpn
+	uci set custos.vpn.enabled='0'
+	uci commit custos
+}
+if [ -x /etc/init.d/tailscale ] && [ "$(uci -q get custos.vpn.enabled)" != 1 ]; then
+	/etc/init.d/tailscale disable
+fi
+
 # --- Retry a failed apply (e.g. no internet yet for the list download) ---
 touch /etc/crontabs/root
 sed -i '/custos\/apply/d' /etc/crontabs/root
 echo '*/2 * * * * /usr/libexec/custos/apply retry >/dev/null 2>&1' >> /etc/crontabs/root
+# Curfews open and close on the minute (exits at once when there are none).
+echo '* * * * * /usr/libexec/custos/apply curfew >/dev/null 2>&1' >> /etc/crontabs/root
+# crond logs every job start: 1500+ lines a day would push security events out
+# of the log buffer. Level 9 keeps only errors; an admin's own choice stays.
+if [ -z "$(uci -q get system.@system[0].cronloglevel)" ]; then
+	uci set system.@system[0].cronloglevel='9'
+	uci commit system
+fi
 /etc/init.d/cron enable
 
 # --- SSH login banner --------------------------------------------------------
@@ -48,6 +67,13 @@ sed -e "s|@OPENWRT@|$DISTRIB_RELEASE|" \
 	/usr/share/custos/banner > /etc/banner
 
 # --- Web interface ---------------------------------------------------------
+# HTTPS only: the root password must not cross the home network in clear
+# text (http:// redirects to https://, self-signed certificate from px5g).
+uci -q batch <<-EOF
+	set uhttpd.main.redirect_https='1'
+	commit uhttpd
+EOF
+
 # Brand ("Custos", top left) on a lighter grey than the menu bar.
 CSS=/www/luci-static/bootstrap/cascade.css
 if [ -f "$CSS" ] && ! grep -q 'custos-brand' "$CSS"; then

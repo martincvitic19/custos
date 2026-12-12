@@ -1,0 +1,11 @@
+#!/bin/sh
+# Custos: NTP has set the clock (first sync since boot). Curfews fail closed
+# until then (no RTC on the Brume 2); re-evaluate them now.
+# step: the clock was just set from an NTP server; stratum: first sync.
+case "$ACTION" in step|stratum) ;; *) exit 0 ;; esac
+[ -f /var/run/custos/time-synced ] && exit 0
+mkdir -p /var/run/custos
+date +%s > /var/run/custos/time-synced
+logger -t custos "clock synced by NTP"
+/usr/libexec/custos/apply curfew >/dev/null 2>&1 &
+exit 0

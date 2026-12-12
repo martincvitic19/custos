@@ -6,8 +6,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=custos
-PKG_VERSION:=1.0.0
-PKG_RELEASE:=1
+PKG_VERSION:=1.0.1
+PKG_RELEASE:=9
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -40,6 +40,8 @@ define Package/custos/install
 	$(INSTALL_CONF) ./files/custos.config $(1)/etc/config/custos
 	$(INSTALL_BIN) ./files/custos.init $(1)/etc/init.d/custos
 	$(INSTALL_BIN) ./files/custos.uci-defaults $(1)/etc/uci-defaults/90-custos
+	$(INSTALL_DIR) $(1)/etc/hotplug.d/ntp
+	$(INSTALL_DATA) ./files/custos.ntp-hotplug $(1)/etc/hotplug.d/ntp/60-custos
 	$(INSTALL_DIR) $(1)/usr/libexec/custos
 	$(INSTALL_BIN) ./files/apply.uc $(1)/usr/libexec/custos/apply
 	$(INSTALL_DIR) $(1)/usr/share/ucode

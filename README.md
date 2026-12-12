@@ -13,7 +13,13 @@ you), one cable, and every phone, laptop, TV and console on the network gets:
   Private Relay
 - adult content, SafeSearch and bypass protection are **always on** and cannot
   be overridden with *Allow*
-- a LuCI web UI: *Home*, *Activity*, *Block lists*, *Devices*
+- **curfews**: times when a named device gets no internet (e.g. school nights
+  21:30–06:30)
+- **protection on the go** (optional): family phones send their DNS lookups
+  through Tailscale to Custos, also on mobile data, so the same filtering and
+  curfews apply away from home. Only DNS goes through the tunnel
+- a LuCI web UI: *Home*, *Activity*, *Block lists*, *Curfew*, *VPN*,
+  *CPE connection*, *Devices*
 
 ![The Custos Home page in LuCI: protection status, checks, numbers, recently and top blocked domains](docs/luci-home.png)
 
@@ -25,6 +31,7 @@ build.sh            one command: device config + per-build settings + make
 configs/            target and package set per device
 custos/             backend package (apply engine, ubus API, AdGuard Home config)
 luci-app-custos/    the web UI
+tests/              host tests (fake AdGuard Home) and on-device checks
 ```
 
 ## How it works
@@ -79,7 +86,7 @@ ready-made image for the Brume 2:
 
 A release image expects your CPE at `192.168.0.1` and puts Custos at
 `192.168.0.14`; you can change both after the first login under
-*System → Custos*. It has **no root password**: the first time you open the
+*CPE connection*. It has **no root password**: the first time you open the
 web UI, log in as `root` with an empty password and set one under
 *System → Administration*, before anything else. Then continue with
 [3. First flash](#3-first-flash).
@@ -116,7 +123,7 @@ export CUSTOS_SSH_PUBKEY=~/.ssh/id_ed25519.pub   # optional; disables SSH passwo
 browser bar (often `192.168.0.1` or `192.168.1.1`) is `CUSTOS_GATEWAY`. For
 `CUSTOS_IP` keep the first three numbers and pick a free last number below the
 CPE's DHCP range, e.g. `.14`. Both can be changed later under
-*System → Custos*.
+*CPE connection*.
 
 **Root password.** The build creates a random root password for every build
 and saves it on the build machine (git-ignored). Only its hash goes into the
@@ -169,7 +176,7 @@ look for in its web interface (log in with the address you used for
 |---|---|---|
 | DHCP server, IPv4 (*LAN → DHCP*) | **off** | Custos hands out addresses, with itself as DNS. Two DHCP servers race, and devices take whichever answers first |
 | DHCPv6 / stateful IPv6 (*LAN → IPv6*) | **off** | otherwise devices learn the ISP's DNS over IPv6 and skip Custos |
-| DNS in IPv6 router advertisements (RDNSS) | **off**, if the CPE has the option | same reason. If you can't control it, switch IPv6 off on the LAN side |
+| DNS in IPv6 router advertisements (RDNSS) | **off**, if the CPE has the option | same reason. If you can't control it, block DNS over IPv6 on the CPE (below): devices then get no answer from the ISP's IPv6 DNS and ask Custos |
 | Custom DNS servers for the LAN | empty / default | the CPE must not hand out DNS servers through any other path |
 | Parental control / DNS filter / "safe browsing" | off | two filters only confuse each other |
 | Wi-Fi, NAT, firewall, port forwards | unchanged | the CPE stays the router and the gateway of every device |
@@ -187,6 +194,76 @@ Then reboot the CPE. If it cannot switch DHCP off at all, Custos still answers
 DHCP requests, but devices may take the CPE's answer first. In that case, ask
 your ISP for a CPE where DHCP can be switched off.
 
+### Recommended: block outgoing DNS on the CPE
+
+A device with a DNS server typed in by hand (e.g. `8.8.8.8`), or with
+Android's *Private DNS* (DNS-over-TLS), never asks Custos. Block plain DNS
+(port 53) and DNS-over-TLS/QUIC (port 853) towards the internet on the CPE,
+for every device. Custos itself needs neither: AdGuard Home talks to its
+upstreams over DNS-over-HTTPS (443) and finds them, and falls back, over
+DoH by IP address (Quad9 `9.9.9.9` / `149.112.112.112`). DNS-over-HTTPS
+services of other providers are blocked by the bypass list.
+
+| Port | Protocol | IP version | Blocks |
+|---|---|---|---|
+| 53 | TCP and UDP | IPv4 **and IPv6** | hand-set DNS servers (8.8.8.8, 2001:4860:4860::8888, …) and the ISP's own DNS servers |
+| 853 | TCP and UDP | IPv4 **and IPv6** | DNS-over-TLS (Android *Private DNS*), DNS-over-QUIC |
+
+**IPv6 too.** A device with a global IPv6 address can reach any DNS server
+over IPv6, and many CPEs announce the ISP's IPv6 DNS servers in their
+router advertisements (RDNSS), so devices know them without asking. A rule
+that only covers IPv4 leaves that path open. Do not switch IPv6 off on the
+LAN for this; block the ports for IPv6 as well:
+
+- If the CPE's port filter has an *IP version* choice, add the two rules for
+  IPv4 and for IPv6 (or *Both*).
+- If it only filters IPv4, look for an *IPv6 firewall* page and add rules
+  for traffic from the LAN to the internet (outbound/"LAN → WAN"):
+  destination port 53, TCP and UDP, drop/deny; destination port 853, TCP
+  and UDP, drop/deny. Source: any LAN address.
+- If the CPE has neither, the remaining safe setting is the one from the
+  table above: no SLAAC addresses and no DHCPv6 for LAN devices (stateful
+  DHCPv6 off, router advertisements without an autonomous prefix). Devices
+  then have no global IPv6 address and cannot reach any IPv6 DNS server;
+  IPv6 itself stays on (Custos's *Direct IPv6* for Tailscale, see below,
+  needs an address from the CPE, so it does not work in that case). Ask the
+  ISP for a CPE with an IPv6 firewall if you need both.
+
+Afterwards a device with a hand-set DNS server, or with *Private DNS* set to
+a provider name, has no internet until that setting is removed; Android's
+*Private DNS: Automatic* simply falls back to Custos.
+
+**Ubee:** log in to the Ubee's web interface (the `CUSTOS_GATEWAY`
+address), open the *Port Filtering* page, add two rules and enable
+filtering:
+
+| Start port | End port | Protocol |
+|---|---|---|
+| 53 | 53 | Both |
+| 853 | 853 | Both |
+
+*Both* means TCP and UDP. The Ubee applies these rules to every device on
+the LAN, Custos included, which is fine (see above). On the Ubee
+EVW32C-0S-010 the page is *Gateway → Advanced → Port Filtering*: fill in
+the first two rows, tick *Enabled* on those two only (the other rows show
+1–65535; ticking one of them blocks the whole internet) and press *Apply*.
+This filter covers IPv4. For IPv6 the Ubee as set up by
+`tools/ubee.sh setup` uses the fallback above (no IPv6 addresses for LAN
+devices). If your Ubee has no *Port Filtering* page, ask the operator to
+set the filter.
+
+Then check from a PC:
+
+- `nslookup example.com 9.9.9.9` must time out;
+- on a PC with a global IPv6 address: `nslookup example.com
+  2001:4860:4860::8888` must time out too, and so must the IPv6 DNS servers
+  the CPE announces (`resolvectl dns` / `nmcli dev show | grep DNS` on Linux,
+  `ipconfig /all` on Windows);
+- `nslookup example.com` (through Custos) must still answer.
+
+`tests/target.sh` runs these checks and tells "blocked" from "this PC has no
+IPv6", which proves nothing.
+
 ## 6. Check
 
 Reconnect each device (Wi-Fi off and on) so it gets a new lease. Then:
@@ -199,6 +276,99 @@ Reconnect each device (Wi-Fi off and on) so it gets a new lease. Then:
 | `https://192.168.0.14` (log in as `root`) | *Home* says the network is protected |
 
 Accept the self-signed certificate. SSH: `ssh root@192.168.0.14`.
+
+## Curfews
+
+1. *Devices*: give each device a name (it is matched by its MAC address).
+2. *Curfew* → *Add curfew*: a name, the devices, the days (none = every day)
+   and the time from–until, e.g. `21:30`–`06:30`. A curfew over midnight
+   belongs to the day it starts. *Save & Apply*.
+3. *Home* shows which curfew is active now.
+
+**Unnamed devices too.** A curfew with *Unnamed too* also blocks every
+device that is not named under *Devices*: a phone that comes back with a
+new random ("private") Wi-Fi address, a friend's phone, and **guests**. The
+named devices without this curfew and Custos itself are never blocked by
+it; phones on mobile data that reach Custos through Tailscale without a
+*Tailscale address* count as unnamed. *Devices* lists the devices seen on
+the network that are not named, marks random addresses as *private MAC*,
+and names one with a single click (*Name it*). *Activity* shows such blocks
+as *Curfew (unnamed device)*. **Name access points and mesh nodes, VoIP
+adapters, alarm and smart-home hubs, printers and NAS first**, or they lose
+their DNS during the curfew too (and after a power cut until the clock is
+synced).
+
+During a curfew every name the device looks up is blocked, so apps and sites
+stop working within about a minute. Connections that are already open (a
+running video, a call) and names the device still has cached can last a
+little longer. A curfew overrides *Allow*.
+
+The Brume 2 has no battery-backed clock: after a power cut its clock is
+wrong until it gets the time from the internet (NTP). Until then **every
+device with a curfew is blocked** (with *Unnamed too*: every unnamed
+device as well), whatever the time (fail closed), and
+*Home* says so. Without internet nobody has any anyway, and once it is back
+NTP sets the clock within seconds and the curfews follow their times again.
+
+## Protection on the go (Tailscale)
+
+Off by default. With it, a phone sends its DNS lookups through Tailscale to
+Custos, at home and on mobile data, so block lists, SafeSearch and curfews
+apply everywhere. **Only DNS goes through the tunnel**: everything else
+leaves the phone directly, Custos is not an exit node. From the tailnet only
+the DNS server of Custos answers; your home network is not reachable.
+
+1. *VPN* → *Enable*, *Save & Apply*.
+2. *Log in to Tailscale*, open the link and log in with your Tailscale
+   account.
+3. In the [Tailscale admin console](https://login.tailscale.com/admin):
+   - *Machines* → *custos* → *Disable key expiry*
+   - *DNS* → *Nameservers* → *Add nameserver* → *Custom*: the `100.x`
+     address of Custos (shown on the *VPN* page), and switch on *Override
+     local DNS*
+4. On each phone: install Tailscale, log in to the same tailnet and keep it
+   connected. No exit node is needed.
+5. *Devices*: enter each phone's tailnet address (`100.x`, see *Machines* in
+   the admin console) under *Tailscale address*. Its curfews then also
+   apply on mobile data, *Activity* shows its name, and the phone may use
+   Tailscale at home.
+6. For children: always-on VPN with "block connections without VPN", on a
+   managed phone (MDM), so the child cannot switch Tailscale off or log in
+   to another tailnet.
+
+Check on mobile data: `pornhub.com` does not open, Google shows SafeSearch,
+and during a curfew nothing opens.
+
+### Direct IPv6 connection (advanced, off by default)
+
+Tailscale connects a phone and Custos directly when it can, otherwise
+through its relays (DERP). DNS needs little bandwidth, so the relay is
+fine, and **off is the recommended setting**. With *VPN* → *Direct IPv6
+connection* on, Custos takes a stable global IPv6 address from the CPE
+(from the MAC address, no privacy addresses) so a phone with IPv6 on mobile
+data can reach it directly:
+
+- Custos still announces no IPv6 (no RA, no DHCPv6) and does not use the
+  ISP's DNS; IPv4 and link-local traffic are unchanged.
+- From global IPv6 addresses only UDP 41641 (tailscaled) is open on
+  Custos. SSH, the web interface and DNS (53, 54) are rejected.
+- The CPE needs a pinhole: allow **incoming UDP 41641 to the IPv6 address
+  of Custos** shown on the *VPN* page. Nothing else. The Ubee
+  EVW32C-0S-010 has no IPv6 pinhole (its *Advanced → Firewall* page only
+  switches the IPv6 firewall on or off): leave this setting off there, and
+  do not switch the CPE's IPv6 firewall off for it.
+- The CPE must give Custos an IPv6 address (SLAAC or DHCPv6). If the CPE is
+  set up to give LAN devices none (see *block outgoing DNS on the CPE*),
+  this setting does nothing.
+
+The *VPN* page shows for each phone whether it is connected *direct (IPv6)*,
+*direct (IPv4)* or through a *relay*. Switching it off removes the address,
+the firewall rules and the interface again.
+
+The bypass protection blocks `tailscale.com` at home, so nobody can run
+their own VPN past the filter. Allowed are Custos itself, the login page and
+admin console, and the devices with a *Tailscale address*. A curfew blocks
+Tailscale too, like everything else.
 
 ## When Custos is unplugged or off
 
@@ -241,14 +411,61 @@ with a release image or a build with other `CUSTOS_*` values.
 The block lists update themselves every 24 hours. Every build also writes
 CycloneDX SBOM files next to the images (`*.bom.cdx.json`).
 
+## Tests
+
+`tests/run.sh` runs the backend (apply and the rpcd plugin) on the build
+host against a fake AdGuard Home, a fake `uci` and stubs for the system
+tools, and records every request, uci commit and reload. `tests/compare.sh`
+runs it for `HEAD` and for the working tree and diffs the two, so a
+refactoring can be checked for unchanged behaviour:
+
+```sh
+./feeds/custos/tests/compare.sh      # needs a built OpenWrt tree (host ucode) and python3
+CUSTOS_FEATURE_TESTS=1 ./feeds/custos/tests/run.sh ./feeds/custos /tmp/out
+                                     # plus unit tests, curfew and Tailscale scenarios
+```
+
+`tests/target.sh` checks a flashed device from a PC on the same network over
+SSH: services, HTTPS, SafeSearch, blocking, the port 54 bypass, DNS past
+Custos over IPv4 and IPv6 (CPE filter), no IPv6 announcements from Custos,
+and real curfews on the PC it runs on, named and unnamed (removed again
+afterwards):
+
+```sh
+./feeds/custos/tests/target.sh root@192.168.0.14
+CUSTOS_TEST_V6=1 ./feeds/custos/tests/target.sh   # also Direct IPv6 on and off
+```
+
 ## Limits
 
 - DNS filtering is not a firewall. A device with its own VPN, a phone on
   mobile data or an app with hard-coded DNS goes around it. The bypass
-  protection closes the common paths, not all of them.
+  protection and the port filter on the CPE close the common paths, not
+  all of them.
 - Every device gets the same protection. Device names on the *Devices* page
   are tied to MAC addresses (phones keep their private Wi-Fi address per
-  network unless the network is forgotten).
+  network unless the network is forgotten). A device that changes its MAC
+  address escapes its curfew, unless the curfew has *Unnamed too*.
+- *Unnamed too* tells named devices apart by their name in AdGuard Home and
+  their current IPv4 and Tailscale address, not by a check of the MAC
+  address. An unnamed device that is given, by hand, the IPv4 address of a
+  named device without a curfew (e.g. of a parent's phone that is out of the
+  house) is treated as that device. It stops guests and phones with a new
+  random address, not a child who sets a static address on purpose.
+- A named device that asks Custos over IPv6 counts as unnamed (Custos only
+  announces itself as an IPv4 DNS server, so devices normally don't). In
+  the Tailscale admin console use the `100.x` address of Custos as the
+  nameserver, not its `fd7a:` address.
+- Devices that are not named lose DNS during a curfew with *Unnamed too*:
+  name access points, VoIP adapters, alarm and smart-home hubs first.
+  A named device that just got a new IPv4 address can be blocked for up to
+  about a minute, until Custos has picked up the new address.
+- Curfews start and end within about a minute: AdGuard Home needs a few
+  seconds to reload its rules. Curfews apply on mobile data only with
+  *Protection on the go* and the phone's *Tailscale address* set.
+- Through Tailscale only DNS is filtered: an app that uses its own DNS
+  server or DNS-over-HTTPS goes around it, as at home. A child who can
+  switch Tailscale off is unfiltered on mobile data: use a managed phone.
 - Anyone with the root password can change anything.
 
 ## License

@@ -54,6 +54,14 @@ return baseclass.extend({
 	setConnection: rpc.declare({ object: 'custos', method: 'set_connection', params: [ 'ipaddr', 'gateway' ] }),
 	refreshLists: rpc.declare({ object: 'custos', method: 'refresh_lists' }),
 	apply: rpc.declare({ object: 'custos', method: 'apply' }),
+	vpnStatus: rpc.declare({ object: 'custos', method: 'vpn_status' }),
+	vpnLogin: rpc.declare({ object: 'custos', method: 'vpn_login' }),
+
+	/* Locally administered MAC (second bit of the first octet): a random,
+	 * "private" Wi-Fi address of a phone or laptop. */
+	privateMac(mac) {
+		return /^[0-9a-f][26ae]:/i.test(mac || '');
+	},
 
 	style() {
 		return E('style', {}, CSS);
@@ -78,6 +86,8 @@ return baseclass.extend({
 
 	/* What a query-log entry or a domain check means, in words. */
 	verdict(e) {
+		if (e.blocked && e.curfew)
+			return E('span', { 'class': 'cu-bad' }, e.curfew == 'unnamed' ? _('Curfew (unnamed device)') : _('Curfew'));
 		if (e.blocked)
 			return E('span', { 'class': 'cu-bad' }, e.service
 				? _('Blocked service: %s').format(esc(e.service))
@@ -91,7 +101,10 @@ return baseclass.extend({
 
 	/* Allow / block button for a domain; calls done() after the change.
 	 * Adult content (locked lists) can never be allowed: no button. */
-	ruleButton(domain, blocked, done, locked) {
+	ruleButton(domain, blocked, done, locked, curfew) {
+		/* an allow rule does not lift a curfew */
+		if (blocked && curfew)
+			return E('span', { 'class': 'cu-small', 'title': _('Blocked by a curfew (Curfew tab), not by a list.') }, _('Curfew'));
 		if (blocked && locked)
 			return E('span', { 'class': 'cu-small cu-bad', 'title': _('Adult content is always blocked and cannot be allowed.') }, _('Always blocked'));
 		const action = blocked ? 'allow' : 'block';
