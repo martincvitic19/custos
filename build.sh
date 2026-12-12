@@ -55,13 +55,26 @@ IP="${CUSTOS_IP:-192.168.0.14/24}"
 case "$IP" in */*) ;; *) IP="$IP/24" ;; esac
 GW="${CUSTOS_GATEWAY:-$(echo "${IP%/*}" | sed 's/\.[0-9]*$/.1/')}"
 HOSTNAME="${CUSTOS_HOSTNAME:-Custos}"
+# Time zone of the build host: /etc/timezone only exists on Debian/Ubuntu;
+# Arch, Fedora and other systemd hosts only have the /etc/localtime link.
+host_tz() {
+	tz="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
+	[ -n "$tz" ] || tz="$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"
+	[ -n "$tz" ] || tz="$(cat /etc/timezone 2>/dev/null || true)"
+	if [ -z "$tz" ]; then
+		echo "==> WARNING: build host time zone unknown, using UTC (set CUSTOS_TZ)" >&2
+		tz=UTC
+	fi
+	echo "$tz"
+}
+
 RELEASE="${CUSTOS_RELEASE:-}"
 if [ -n "$RELEASE" ]; then
 	[ -z "${CUSTOS_ROOT_PASSWORD:-}${CUSTOS_SSH_PUBKEY:-}" ] ||
 		{ echo "CUSTOS_RELEASE: unset CUSTOS_ROOT_PASSWORD and CUSTOS_SSH_PUBKEY" >&2; exit 1; }
 	TZNAME="${CUSTOS_TZ:-UTC}"
 else
-	TZNAME="${CUSTOS_TZ:-$(cat /etc/timezone 2>/dev/null || echo UTC)}"
+	TZNAME="${CUSTOS_TZ:-$(host_tz)}"
 fi
 TZPOSIX="$(tail -n1 "/usr/share/zoneinfo/$TZNAME" 2>/dev/null || echo UTC0)"
 
@@ -93,7 +106,7 @@ else
 	PW="${CUSTOS_ROOT_PASSWORD:-}"
 	if [ -z "$PW" ]; then
 		PW="$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)"
-		printf '%s\n' "$PW" > "$CU/.secrets/$DEVICE-root-password"
+		(umask 077; printf '%s\n' "$PW" > "$CU/.secrets/$DEVICE-root-password")
 		chmod 600 "$CU/.secrets/$DEVICE-root-password"
 		echo "==> Generated root password -> $SECRETS/$DEVICE-root-password"
 	fi
