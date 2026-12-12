@@ -1,7 +1,5 @@
 'use strict';
 'require view';
-'require form';
-'require uci';
 'require ui';
 'require custos.common as cu';
 
@@ -9,7 +7,7 @@ const IP4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 return view.extend({
 	load() {
-		return Promise.all([ cu.status().catch(() => ({})), uci.load('custos') ]);
+		return cu.status().catch(() => ({}));
 	},
 
 	handleMove() {
@@ -25,7 +23,7 @@ return view.extend({
 				ui.addNotification(null, E('p', _('Could not save: %s').format(cu.esc(r?.error))), 'warning');
 				return;
 			}
-			const url = '%s//%s/cgi-bin/luci/admin/system/custos'.format(location.protocol, addr);
+			const url = '%s//%s/cgi-bin/luci/admin/connection'.format(location.protocol, addr);
 			ui.showModal(_('Moving to %s…').format(addr), [
 				E('p', {}, _('Custos changes its address now. Devices get the new settings when they renew their address (or switch Wi-Fi off and on).')),
 				E('p', {}, [ _('Continue at '), E('a', { 'href': url }, url) ])
@@ -35,10 +33,8 @@ return view.extend({
 		});
 	},
 
-	render([ st ]) {
+	render(st) {
 		const c = st?.connection || {};
-		const m = new form.Map('custos', _('Custos settings'),
-			_('Filtering cannot be switched off: adult content, SafeSearch and the bypass protection are always on.'));
 
 		const conn = E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('Connection to the ISP router')),
@@ -82,6 +78,15 @@ return view.extend({
 			E('p', { 'class': 'cu-small' }, _('Advanced: the full AdGuard Home interface listens on this router only. Open it with <code>ssh -L 3000:127.0.0.1:3000 root@%s</code> and then http://localhost:3000. Changes made there may be overwritten by Custos.').format(cu.esc((c.ipaddr || '').split('/')[0])))
 		]);
 
-		return m.render().then((node) => E([], [ cu.style(), node, conn, maint ]));
-	}
+		return E([], [
+			cu.style(),
+			E('h2', {}, _('CPE connection')),
+			E('div', { 'class': 'cbi-map-descr' }, _('How Custos is connected to the router of your ISP (CPE), and maintenance.')),
+			conn, maint
+		]);
+	},
+
+	handleSave: null,
+	handleSaveApply: null,
+	handleReset: null
 });

@@ -73,8 +73,12 @@ return view.extend({
 				cu.mark(c.internet, _('Internet')),
 				cu.mark(st.adguardhome, _('DNS filter')),
 				cu.mark(ap.state == 'ok', _('Settings: %s').format(cu.esc(ap.state || _('not applied yet'))), ap.state != 'error'),
+				st.vpn ? cu.mark(st.vpn.state == 'Running', _('Tailscale: %s').format(cu.esc(st.vpn.state || '?'))) : '',
 				E('span', { 'class': 'cu-small' }, _('Custos at %s').format(cu.esc((c.addresses || []).join(', ') || c.ipaddr)))
 			]),
+			(st.curfew?.active || []).length ? E('p', { 'class': 'cu-warn' }, _('Curfew now: %s').format(
+				st.curfew.active.map((a) => cu.esc(a.name) + ' (' + a.devices.map(cu.esc).join(', ') + ')').join('; '))) : '',
+			st.curfew?.clock === false ? E('p', { 'class': 'cu-bad' }, _('Clock not synced yet (NTP): every device with a curfew is blocked until it is.')) : '',
 			ap.errors?.length ? E('p', { 'class': 'cu-small cu-bad' }, cu.esc(ap.errors.join('; '))) : '',
 			E('div', { 'class': 'cu-grid' }, [
 				cu.tile(cu.num(agh.queries), _('DNS queries')),

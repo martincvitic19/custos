@@ -3,13 +3,13 @@
 		"description": "Grant access to Custos DNS filtering",
 		"read": {
 			"ubus": {
-				"custos": [ "status", "hosts", "services", "lists", "list_domains", "querylog", "check" ]
+				"custos": [ "status", "hosts", "services", "lists", "list_domains", "querylog", "check", "vpn_status" ]
 			},
 			"uci": [ "custos" ]
 		},
 		"write": {
 			"ubus": {
-				"custos": [ "rule", "set_connection", "refresh_lists", "apply" ]
+				"custos": [ "rule", "set_connection", "refresh_lists", "apply", "vpn_login" ]
 			},
 			"uci": [ "custos" ]
 		}
