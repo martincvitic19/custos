@@ -23,6 +23,14 @@ function ping(ip) {
 	return system(`ping -c 1 -W 1 ${ip} >/dev/null 2>&1`) == 0;
 }
 
+// Does one of the addresses answer a ping? Stops at the first that does.
+function any_answers(ips) {
+	for (let ip in ips)
+		if (ping(ip))
+			return true;
+	return false;
+}
+
 function connection(c) {
 	let st = json(cu.run('ubus call network.interface.lan status') || '{}') ?? {};
 	let gw = c.get('custos', 'connection', 'gateway');
@@ -32,12 +40,12 @@ function connection(c) {
 		addresses: map(st['ipv4-address'] ?? [], (a) => `${a.address}/${a.mask}`),
 		up: !!st.up,
 		router: ping(gw),
-		internet: ping('9.9.9.9') || ping('194.242.2.2')
+		internet: any_answers(cu.INTERNET_PROBES)
 	};
 }
 
-// AdGuard Home filter id -> list name (for "blocked by ..." messages)
-// Names of the AdGuard Home filter lists, and which ones are locked.
+// Names of the AdGuard Home filter lists (for "blocked by ..." messages),
+// and which ones are locked.
 function list_info() {
 	let names = { '0': 'Custos: own rules' };
 	let fl = cu.agh('GET', '/filtering/status', null, 5);
@@ -62,7 +70,10 @@ function is_locked(info, domain, r) {
 function explain(info, domain, reason, rules, service) {
 	let r = rules?.[0];
 	let blocked = match(reason ?? '', /^Filtered(BlackList|BlockedService|Invalid)/) != null;
+	// blocked by a curfew rule: 'device' (named device) or 'unnamed'
+	let curfew = blocked ? cu.curfew_kind(r?.text) : null;
 	return {
+		...(curfew ? { curfew } : {}),
 		reason,
 		blocked,
 		safesearch: reason == 'FilteredSafeSearch',
@@ -81,7 +92,7 @@ const methods = {
 			let res = {
 				enabled: true,
 				adguardhome: svc_running('adguardhome'),
-				apply: cu.read_json(cu.RUNDIR + '/apply.json', {}),
+				apply: cu.read_json(cu.STATUS, {}),
 				connection: connection(c)
 			};
 			let st = cu.agh('GET', '/stats', null, 5);
@@ -96,6 +107,13 @@ const methods = {
 					// the router's own lookups are not a "device using Custos"
 					clients: length(filter(s.top_clients ?? [], (o) => !match(keys(o)[0], /^(127\.|::1$)/)))
 				};
+			}
+			let cf = cu.read_json(cu.RUNDIR + '/curfew.json', null);
+			if (cf)
+				res.curfew = cf;
+			if (c.get('custos', 'vpn', 'enabled') == '1') {
+				let v = cu.vpn_status();
+				res.vpn = { state: v.state, online: v.online, ips: v.ips };
 			}
 			let fl = cu.agh('GET', '/filtering/status', null, 5);
 			if (cu.agh_ok(fl)) {
@@ -158,7 +176,7 @@ const methods = {
 
 	lists: {
 		call: function() {
-			return cu.read_json('/usr/share/custos/blocklists.json', {});
+			return cu.read_json(cu.CATALOG, {});
 		}
 	},
 
@@ -194,7 +212,17 @@ const methods = {
 			let r = cu.agh('GET', '/filtering/check_host?name=' + d, null, 10);
 			if (!cu.agh_ok(r))
 				return { error: cu.agh_err(r) };
-			return { domain: d, ...explain(list_info(), d, r.body.reason, r.body.rules, r.body.service_name) };
+			let info = list_info();
+			let res = explain(info, d, r.body.reason, r.body.rules, r.body.service_name);
+			// A curfew for unnamed devices matches a check without a client:
+			// tell that, and give the verdict of the lists as well (asked as
+			// this router, which no curfew blocks).
+			if (res.curfew == 'unnamed') {
+				let l = cu.agh('GET', '/filtering/check_host?client=127.0.0.1&name=' + d, null, 10);
+				if (cu.agh_ok(l))
+					return { domain: d, unnamed_curfew: true, ...explain(info, d, l.body.reason, l.body.rules, l.body.service_name) };
+			}
+			return { domain: d, ...res };
 		}
 	},
 
@@ -210,14 +238,13 @@ const methods = {
 				return { error: 'locked', domain: d };
 			let c = cu.config();
 			for (let opt in [ 'allow_domain', 'block_domain' ]) {
-				let cur = c.get('custos', 'filtering', opt) ?? [];
-				let next = filter(type(cur) == 'array' ? cur : [ cur ], (x) => lc(x) != d);
+				let next = filter(cu.as_list(c.get('custos', 'filtering', opt)), (x) => lc(x) != d);
 				if ((a == 'allow' && opt == 'allow_domain') || (a == 'block' && opt == 'block_domain'))
 					push(next, d);
 				length(next) ? c.set('custos', 'filtering', opt, next) : c.delete('custos', 'filtering', opt);
 			}
 			c.commit('custos');
-			system('( /usr/libexec/custos/apply >/dev/null 2>&1 & )');
+			cu.apply_async();
 			return { ok: true, domain: d };
 		}
 	},
@@ -238,7 +265,7 @@ const methods = {
 			c.set('custos', 'connection', 'ipaddr', ip);
 			c.set('custos', 'connection', 'gateway', gw);
 			c.commit('custos');
-			system('( sleep 3; /usr/libexec/custos/apply >/dev/null 2>&1 & )');
+			cu.apply_async(3);
 			return { ok: true, ipaddr: ip, gateway: gw };
 		}
 	},
@@ -250,9 +277,49 @@ const methods = {
 		}
 	},
 
+	// Tailscale state for the web UI (the login URL only via vpn_login).
+	vpn_status: {
+		call: function() {
+			let v = cu.vpn_status();
+			delete v.auth_url;
+			let c = cu.config();
+			v.enabled = c.get('custos', 'vpn', 'enabled') == '1';
+			v.ipv6_direct = c.get('custos', 'vpn', 'ipv6_direct') == '1';
+			if (v.installed && v.state == 'Running')
+				v.peers = cu.vpn_peers();
+			// global IPv6 address of this router (lan6), if any
+			let st = {};
+			if (v.ipv6_direct)
+				try { st = json(cu.run('ubus call network.interface.lan6 status 2>/dev/null') || '{}') ?? {}; } catch (e) { st = {}; }
+			v.ipv6 = map(st['ipv6-address'] ?? [], (a) => a.address);
+			return v;
+		}
+	},
+
+	// Start the Tailscale login: `tailscale up` runs in the background
+	// (it waits for the login to finish); its URL shows up in the status.
+	// Call again to get the URL. Write ACL only: whoever opens the URL first
+	// decides which tailnet this router joins.
+	vpn_login: {
+		call: function() {
+			let v = cu.vpn_status();
+			if (!v.installed)
+				return { error: 'not installed' };
+			if (cu.config().get('custos', 'vpn', 'enabled') != '1')
+				return { error: 'disabled' };
+			if (v.state == 'Running')
+				return { ok: true, state: v.state };
+			if (v.auth_url)
+				return { ok: true, state: v.state, auth_url: v.auth_url };
+			// one login at a time: a second 'up' would restart the first
+			system(`( flock -n ${cu.RUNDIR}/ts-login.lock ${cu.TAILSCALE} up --reset ${cu.TS_UP_FLAGS} --timeout=900s >/dev/null 2>&1 & )`);
+			return { ok: true, state: v.state, pending: true };
+		}
+	},
+
 	apply: {
 		call: function() {
-			system('( /usr/libexec/custos/apply >/dev/null 2>&1 & )');
+			cu.apply_async();
 			return { ok: true };
 		}
 	}
