@@ -38,7 +38,7 @@ return view.extend({
 
 		const conn = E('div', { 'class': 'cbi-section' }, [
 			E('h3', {}, _('Connection to the ISP router')),
-			E('p', { 'class': 'cbi-section-descr' }, _('Custos sits next to your ISP router, on the same network, with one cable. The ISP router keeps routing the internet; Custos hands out addresses (DHCP) with the ISP router as gateway and itself as DNS server. The DHCP server of the ISP router must be switched off.')),
+			E('p', { 'class': 'cbi-section-descr' }, _('Custos sits next to your ISP router on the same network with one cable. The ISP router keeps routing the internet; Custos hands out addresses (DHCP) with the ISP router as gateway and itself as DNS server. The DHCP server of the ISP router must be switched off.')),
 			E('div', { 'class': 'cbi-value' }, [
 				E('label', { 'class': 'cbi-value-title', 'for': 'cu-ip' }, _('Custos address')),
 				E('div', { 'class': 'cbi-value-field' }, [
@@ -75,13 +75,13 @@ return view.extend({
 			]),
 			E('p', { 'class': 'cu-small' }, _('Last apply: %s %s').format(cu.esc(st?.apply?.state || '–'),
 				st?.apply?.time ? new Date(st.apply.time * 1000).toLocaleString() : '')),
-			E('p', { 'class': 'cu-small' }, _('Advanced: the full AdGuard Home interface listens on this router only. Open it with <code>ssh -L 3000:127.0.0.1:3000 root@%s</code> and then http://localhost:3000. Changes made there may be overwritten by Custos.').format(cu.esc((c.ipaddr || '').split('/')[0])))
+			E('p', { 'class': 'cu-small' }, _('Advanced: the full AdGuard Home interface listens on this device only. Open it with <code>ssh -L 3000:127.0.0.1:3000 root@%s</code> and then http://localhost:3000. Changes made there may be overwritten by Custos.').format(cu.esc((c.ipaddr || '').split('/')[0])))
 		]);
 
 		return E([], [
 			cu.style(),
 			E('h2', {}, _('CPE connection')),
-			E('div', { 'class': 'cbi-map-descr' }, _('How Custos is connected to the router of your ISP (CPE), and maintenance.')),
+			E('div', { 'class': 'cbi-map-descr' }, _('How Custos is connected to the router of your ISP (CPE).')),
 			conn, maint
 		]);
 	},

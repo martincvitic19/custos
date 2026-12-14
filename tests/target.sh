@@ -132,6 +132,18 @@ check "no ISP DNS on Custos" r '[ -f /tmp/resolv.conf.d/resolv.conf.auto ] && ! 
 echo "-- ubus"
 check "ubus custos status" r 'ubus call custos status | jsonfilter -e @.adguardhome | grep -q true'
 r 'ubus call custos vpn_status' | sed 's/^/        /'
+if [ "$(r 'uci -q get custos.vpn.enabled')" = 1 ]; then
+	PCIP="$(ip route get "$IP" | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+	for d in login.tailscale.com console.tailscale.com; do
+		check "Tailscale on: $d open for this PC (admin console)" r "curl -s 'http://127.0.0.1:3000/control/filtering/check_host?name=$d&client=$PCIP' | jsonfilter -e @.reason | grep -q '^NotFilteredWhiteList'"
+	done
+	check "Tailscale on: controlplane.tailscale.com still blocked for unnamed 192.168.0.250" r "curl -s 'http://127.0.0.1:3000/control/filtering/check_host?name=controlplane.tailscale.com&client=192.168.0.250' | jsonfilter -e @.reason | grep -q '^FilteredBlackList'"
+else
+	echo "  skip  Tailscale checks: protection on the go is off"
+fi
+
+check "bypass: Opera Mini (mini5.opera-mini.net) blocked" r 'curl -s "http://127.0.0.1:3000/control/filtering/check_host?name=mini5.opera-mini.net" | jsonfilter -e @.reason | grep -q "^FilteredBlackList"'
+check "bypass: Opera Mini cannot be allowed" r 'ubus call custos rule "{\"domain\":\"opera-mini.net\",\"action\":\"allow\"}" | jsonfilter -e @.error | grep -q locked'
 
 echo "-- AdGuard Home client mapping (needed by curfew names)"
 r 'curl -s "http://127.0.0.1:3000/control/querylog?limit=200" | jsonfilter -e "@.data[*].client_info.name" | sort | uniq -c | head' | sed 's/^/        /'

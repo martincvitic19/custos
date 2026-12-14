@@ -10,7 +10,7 @@ you), one cable, and every phone, laptop, TV and console on the network gets:
   and others
 - blocked apps and services (TikTok, Roblox, Fortnite, …)
 - bypass protection: DNS-over-HTTPS resolvers, VPN/proxy services, iCloud
-  Private Relay
+  Private Relay, Opera Mini data saving
 - adult content, SafeSearch and bypass protection are **always on** and cannot
   be overridden with *Allow*
 - **curfews**: times when a named device gets no internet (e.g. school nights
@@ -103,7 +103,7 @@ then get OpenWrt and add Custos as a feed:
 ```sh
 git clone --depth 1 -b v25.12.5 https://github.com/openwrt/openwrt.git
 cd openwrt
-echo "src-git custos https://github.com/martincvitic19/custos.git;develop" >> feeds.conf.default
+echo "src-git custos https://github.com/martincvitic19/custos.git;v1.0.1" >> feeds.conf.default
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 ```

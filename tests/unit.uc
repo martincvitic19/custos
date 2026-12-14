@@ -98,7 +98,8 @@ eq('client ids tailnet', cu.client_data(tdevs[0], '192.168.0.101').ids, [ 'aa', 
 eq('client ids off home', cu.client_data(tdevs[0], null).ids, [ 'aa', '100.101.1.5' ]);
 eq('client ids plain', cu.client_data(tdevs[1], null).ids, [ 'bb' ]);
 eq('ts rules', cu.ts_rules(tdevs, (m) => ips[m]), [ "@@||tailscale.com^$client=127.0.0.1|'::1'",
-	'@@||login.tailscale.com^', "@@||tailscale.com^$client='Kid phone'|192.168.0.101" ]);
+	'@@||login.tailscale.com^', '@@||console.tailscale.com^',
+	"@@||tailscale.com^$client='Kid phone'|192.168.0.101" ]);
 
 // --- curfew for unnamed devices (option unknown)
 let udevs = [ { section: 'd1', name: 'Kid phone', mac: 'aa', ts_ip: '100.101.1.5' }, { section: 'd2', name: 'TV', mac: 'bb' },
@@ -168,9 +169,16 @@ eq('owned foreign', cu.list_owned(cat, 'Y/q.txt'), false);
 let cr = cu.custom_rules([ 'Ok.example', 'bad one' ], [ 'locked.example', 'parent.example', 'x' ],
 	(d) => d == 'locked.example', (d) => d == 'parent.example' ? [ 'kid.parent.example' ] : []);
 eq('custom rules', cr.rules, [ '! Managed by Custos - edit in LuCI -> Custos -> Filtering',
-	'||use-application-dns.net^', '||mask.icloud.com^', '||mask-h2.icloud.com^', '||ok.example^',
+	'||use-application-dns.net^', '||mask.icloud.com^', '||mask-h2.icloud.com^', '||opera-mini.net^',
+	'||operamini.com^', '||ok.example^',
 	'@@||parent.example^', '||kid.parent.example^$important' ]);
 eq('custom refused', cr.refused, [ 'locked.example' ]);
+eq('bypass locked: domain', cu.locked_match('opera-mini.net', {}), true);
+eq('bypass locked: subdomain', cu.locked_match('Mini5.Opera-Mini.net', {}), true);
+eq('bypass locked: lookalike', cu.locked_match('notopera-mini.net', {}), false);
+eq('bypass locked: other', cu.locked_match('opera.com', {}), false);
+eq('bypass below parent', cu.locked_below('net', {}), [ 'use-application-dns.net', 'opera-mini.net' ]);
+eq('bypass below none', cu.locked_below('example.org', {}), []);
 
 print(`${total - failed}/${total} passed\n`);
 exit(failed ? 1 : 0);

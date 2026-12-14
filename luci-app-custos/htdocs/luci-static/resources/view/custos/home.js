@@ -12,7 +12,7 @@ function hero(st) {
 	let cls = 'cu-ok', big = _('Your network is protected'), sub = _('%s domains blocked by %d lists.').format(cu.num(rules), lists.length);
 
 	if (!st.adguardhome) {
-		cls = 'cu-bad'; big = _('Filtering is not running'); sub = _('AdGuard Home has stopped; reboot the router.');
+		cls = 'cu-bad'; big = _('Filtering is not running'); sub = _('AdGuard Home has stopped; restart Custos (this device).');
 	}
 	else if (!c.router) {
 		cls = 'cu-bad'; big = _('The ISP router does not answer'); sub = _('Is the cable from the ISP router plugged in? Is the ISP router at %s?').format(cu.esc(c.gateway));
@@ -133,7 +133,7 @@ return view.extend({
 		return E([], [
 			cu.style(),
 			E('h2', {}, _('Custos – Home')),
-			E('div', { 'class': 'cbi-map-descr' }, _('DNS filtering for every device in your home: HaGeZi block lists and enforced SafeSearch, served by AdGuard Home on this router.')),
+			E('div', { 'class': 'cbi-map-descr' }, _('DNS filtering for every device in your home: HaGeZi block lists and enforced SafeSearch, served by AdGuard Home on this device.')),
 			this.el.status,
 			E('div', { 'class': 'cu-cols' }, [ this.el.recent, this.el.top ]),
 			this.el.live
