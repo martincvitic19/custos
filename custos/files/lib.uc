@@ -39,8 +39,12 @@ export const INTERNET_PROBES = [ '9.9.9.9', '194.242.2.2' ];
 // SafeSearch: always on, for every engine and every device.
 export const SAFESEARCH = { enabled: true, bing: true, duckduckgo: true, ecosia: true, google: true,
 	pixabay: true, yandex: true, youtube: true };
-// Bypass protection, always on: Firefox canary domain, iCloud Private Relay.
-export const BYPASS_RULES = [ '||use-application-dns.net^', '||mask.icloud.com^', '||mask-h2.icloud.com^' ];
+// Bypass protection, always on: Firefox canary domain, iCloud Private Relay,
+// Opera Mini data saving (pages are fetched by Opera's servers, past Custos).
+// Treated like a locked list: never allowed by an own rule.
+export const BYPASS_DOMAINS = [ 'use-application-dns.net', 'mask.icloud.com', 'mask-h2.icloud.com',
+	'opera-mini.net', 'operamini.com' ];
+export const BYPASS_RULES = map(BYPASS_DOMAINS, (d) => `||${d}^`);
 
 // --- Small helpers -------------------------------------------------------------
 
@@ -290,8 +294,19 @@ function locked_files(ids) {
 	return join(' ', map(keys(ids), (id) => shellquote(`${FILTERDIR}/${id}.txt`)));
 }
 
-// Is the domain, or a domain above it, on a locked list?
+// Is the domain, or a domain above it, a built-in bypass domain?
+function bypass_match(domain) {
+	let d = lc(domain);
+	for (let b in BYPASS_DOMAINS)
+		if (d == b || substr(d, -length(b) - 1) == '.' + b)
+			return true;
+	return false;
+}
+
+// Is the domain, or a domain above it, on a locked list (or built in)?
 export function locked_match(domain, ids) {
+	if (bypass_match(domain))
+		return true;
 	let files = locked_files(ids);
 	if (!length(files))
 		return false;
@@ -301,13 +316,13 @@ export function locked_match(domain, ids) {
 	return system(`grep -qsFx${args} ${files}`) == 0;
 };
 
-// Domains below the given one that are on a locked list.
+// Domains below the given one that are on a locked list (or built in).
 export function locked_below(domain, ids) {
+	let res = filter(BYPASS_DOMAINS, (b) => substr(b, -length(domain) - 1) == '.' + lc(domain));
 	let files = locked_files(ids);
 	if (!length(files))
-		return [];
+		return res;
 	let out = run(`grep -hsF -e ${shellquote('.' + lc(domain) + '^')} ${files}`) ?? '';
-	let res = [];
 	for (let line in split(out, '\n')) {
 		let m = match(line, /^\|\|([a-z0-9._-]+)\^$/);
 		if (m)
@@ -560,12 +575,14 @@ export const TS_UP_FLAGS = TS_FLAGS + ' --netfilter-mode=off';
 export const TS_NET = '100.64.0.0/10';
 // The locked DoH/VPN/Proxy bypass list blocks tailscale.com for everyone.
 // Allowed while protection on the go is on: the router itself (control plane
-// and DERP relays), the login page and admin console for the parent, and the
-// devices with a Tailscale address, so their always-on VPN also connects at
-// home. Every other device still cannot run Tailscale. A curfew ($important)
-// still blocks it.
+// and DERP relays), the login page and admin console for the parent
+// (login.tailscale.com redirects to console.tailscale.com), and the devices
+// with a Tailscale address, so their always-on VPN also connects at home.
+// Every other device still cannot run Tailscale (controlplane and DERP stay
+// blocked). A curfew ($important) still blocks it.
 export function ts_rules(devs, ip_of) {
-	let rules = [ "@@||tailscale.com^$client=127.0.0.1|'::1'", '@@||login.tailscale.com^' ];
+	let rules = [ "@@||tailscale.com^$client=127.0.0.1|'::1'", '@@||login.tailscale.com^',
+		'@@||console.tailscale.com^' ];
 	for (let d in devs) {
 		if (!d.ts_ip)
 			continue;
