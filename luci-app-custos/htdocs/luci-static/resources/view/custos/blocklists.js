@@ -192,6 +192,7 @@ return view.extend({
 					li(_('Encrypted DNS, VPN and proxy services'), _('HaGeZi bypass list')),
 					li(_('Firefox stays on Custos'), _('canary domain')),
 					li(_('iCloud Private Relay blocked')),
+					li(_('Opera Mini data saving blocked'), _('pages would load through Opera\x27s servers')),
 					li(_('No Allow for anything on these lists'))
 				]))
 			])

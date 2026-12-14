@@ -21,7 +21,7 @@ return view.extend({
 		const open = st?.curfew?.active || [];
 		const s = m.section(form.GridSection, 'curfew', _('Curfews'),
 			st?.curfew?.clock === false
-				? '<span class="cu-bad">' + _('The clock of this router is not synced yet (no internet / NTP, e.g. after a power cut): until it is, every device with a curfew is blocked.') + '</span>'
+				? '<span class="cu-bad">' + _('The clock of this device is not synced yet (no internet / NTP, e.g. after a power cut): until it is, every device with a curfew is blocked.') + '</span>'
 				: (open.length
 					? _('Now active: %s').format(open.map((a) => cu.esc(a.name) + ' (' + a.devices.map(cu.esc).concat(a.unknown ? [ _('unnamed devices') ] : []).join(', ') + ')').join('; '))
 					: _('No curfew is active now.')));
@@ -42,7 +42,7 @@ return view.extend({
 		o.validate = (sid, v) => /^[A-Za-z0-9 ._\x27-]{1,32}$/.test(v) || _('1–32 letters, digits, spaces');
 
 		const unknown = s.option(form.Flag, 'unknown', _('Unnamed too'),
-			_('Also block devices not named in Devices: a phone that comes back with a new random (private) Wi-Fi address, a friend\x27s phone, <strong>guests too</strong>. Named devices without this curfew and this router are never blocked by it. <strong>Name your Wi-Fi access points / mesh nodes, VoIP phone adapters, alarm and smart-home hubs, printers and NAS first</strong> (Devices tab), or they lose their internet names during the curfew – and after a power cut until the clock is synced.'));
+			_('Also block devices not named in Devices: a phone that comes back with a new random (private) Wi-Fi address, a friend\x27s phone, <strong>guests too</strong>. Named devices without this curfew and this device (Custos) are never blocked by it. <strong>Name your Wi-Fi access points / mesh nodes, VoIP phone adapters, alarm and smart-home hubs, printers and NAS first</strong> (Devices tab), or they lose their internet names during the curfew – and after a power cut until the clock is synced.'));
 		unknown.default = devices.length ? '0' : '1';
 		unknown.rmempty = false;
 		unknown.modalonly = false;

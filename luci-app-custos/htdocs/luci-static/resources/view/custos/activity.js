@@ -62,7 +62,7 @@ return view.extend({
 		return E([], [
 			cu.style(),
 			E('h2', {}, _('Activity')),
-			E('div', { 'class': 'cbi-map-descr' }, _('Which names your devices looked up, and what Custos did with them. The log is kept on this router for 7 days and never leaves it.')),
+			E('div', { 'class': 'cbi-map-descr' }, _('Which names your devices looked up, and what Custos did with them. The log is kept on this device for 7 days and never leaves it.')),
 
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, _('Check a site')),
